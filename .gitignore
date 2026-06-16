@@ -1,0 +1,22 @@
+# Virtual environment
+.venv/
+
+# Environment variables (contains API keys)
+.env
+
+# Generated runtime data
+data/vectors/
+data/memory.db
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+.pytest_cache/
+
+# Build artifacts
+dist/
+*.egg-info/
+
+# macOS
+.DS_Store

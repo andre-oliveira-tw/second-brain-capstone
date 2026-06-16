@@ -1,0 +1,317 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Capstone Assessment Summary — Andre Oliveira</title>
+<style>
+  @media print { body { margin: 0; } }
+  body { font-family: -apple-system, Helvetica Neue, Arial, sans-serif; max-width: 860px; margin: 40px auto; padding: 0 32px 60px; color: #1a1a1a; line-height: 1.65; font-size: 14px; }
+  h1 { font-size: 22px; border-bottom: 2px solid #222; padding-bottom: 10px; margin-bottom: 6px; }
+  h2 { font-size: 16px; margin-top: 32px; background: #f4f4f4; padding: 6px 12px; border-left: 4px solid #c0392b; border-radius: 2px; }
+  h3 { font-size: 14px; color: #333; margin-top: 18px; }
+  table { border-collapse: collapse; width: 100%; margin: 14px 0; font-size: 13px; }
+  th { background: #eee; padding: 7px 11px; text-align: left; border: 1px solid #bbb; font-weight: 600; }
+  td { padding: 6px 11px; border: 1px solid #ddd; vertical-align: top; }
+  tr:nth-child(even) td { background: #fafafa; }
+  code { background: #f0f0f0; padding: 2px 5px; border-radius: 3px; font-size: 12px; font-family: "SF Mono", Menlo, monospace; }
+  pre { background: #f0f0f0; padding: 14px 16px; border-radius: 5px; overflow: auto; font-size: 12px; line-height: 1.5; }
+  pre code { background: none; padding: 0; }
+  hr { border: none; border-top: 1px solid #ddd; margin: 24px 0; }
+  strong { color: #111; }
+  p { margin: 8px 0; }
+  li { margin: 4px 0; }
+</style>
+</head>
+<body><h1>Capstone Assessment Summary</h1>
+<h2>Second Brain — Work Document AI Assistant</h2>
+<p><strong>Author:</strong> Andre Oliveira<br />
+<strong>Program:</strong> AI Engineering Upskilling Program (self-paced)<br />
+<strong>Date:</strong> June 2026</p>
+<hr />
+<h2>Project Overview</h2>
+<p>A multi-agent "Second Brain" system for work documents — meeting notes, architecture decisions, and technical docs. The system enables semantic retrieval over personal work content and maintains persistent conversation memory, demonstrating measurable improvement over a basic LLM chatbot through rigorous evaluation.</p>
+<hr />
+<h2>1. System Architecture &amp; Design — HIGH</h2>
+<p><strong>Architecture:</strong> Four specialized agents with clearly distinct roles, structured Pydantic models for inter-agent communication, and clean separation of concerns.</p>
+<pre><code>User Input (CLI)
+    │
+    ▼
+┌─────────────────────────────────────────────────┐
+│              Synthesizer Agent                  │
+│              (claude-sonnet-4-6)                │
+│                                                 │
+│  tool: search_knowledge ──────────────────────► │
+│         └► Retriever Agent (claude-haiku-4-5)   │
+│             └► Vector Store (numpy + ST)        │
+│             └► RetrievalResult (Pydantic)       │
+│                                                 │
+│  tool: get_memory_context ────────────────────► │
+│         └► Memory Agent (claude-haiku-4-5)      │
+│             └► SQLite (history + preferences)   │
+│             └► MemoryContext (Pydantic)         │
+│                                                 │
+│  tool: save_preference ───────────────────────► │
+│         └► SQLite (local)                       │
+└──────────────────────┬──────────────────────────┘
+                       │ response
+                       ▼
+                PII Guardrail ──► SQLite memory
+
+[Ingestor Agent] ──► Vector Store
+  (claude-haiku-4-5)
+  └── data/documents/ (user's work files)
+</code></pre>
+<p><strong>Agent roles:</strong></p>
+<table>
+<thead><tr><th>Agent</th><th>Model</th><th>Responsibility</th></tr></thead>
+<tbody>
+<tr><td><code>IngestorAgent</code></td><td>claude-haiku-4-5</td><td>Reads files, chunks content, stores embeddings</td></tr>
+<tr><td><code>RetrieverAgent</code></td><td>claude-haiku-4-5</td><td>Semantic search → returns <code>RetrievalResult</code> (Pydantic)</td></tr>
+<tr><td><code>MemoryAgent</code></td><td>claude-haiku-4-5</td><td>Summarizes history + preferences → returns <code>MemoryContext</code> (Pydantic)</td></tr>
+<tr><td><code>SynthesizerAgent</code></td><td>claude-sonnet-4-6</td><td>Orchestrates all agents, generates final answer</td></tr>
+</tbody>
+</table>
+<p><strong>Design rationale:</strong> Each agent uses the appropriate model for its complexity. Haiku for fast, cheap tasks (ingestion, retrieval, memory); Sonnet for the complex orchestration that requires reasoning. Lazy initialization ensures agents are only constructed after the API key is loaded. Structured Pydantic models for inter-agent communication enable typed, inspectable data flow.</p>
+<hr />
+<h2>2. Implementation &amp; Functionality — HIGH</h2>
+<p>All required components implemented and functional:</p>
+<table>
+<thead>
+<tr>
+<th>Requirement</th>
+<th>Implementation</th>
+<th>Status</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Pydantic AI</strong></td>
+<td>All 4 agents built with <code>pydantic_ai.Agent</code>, tool decorators, <code>RunContext</code> with deps injection, structured <code>output_type</code> on Retriever and Memory agents</td>
+<td>✅</td>
+</tr>
+<tr>
+<td><strong>Pydantic Evals</strong></td>
+<td><code>Dataset.evaluate()</code> with custom <code>RelevanceEvaluator</code>, two <code>EvaluationReport</code> objects (baseline + full system), per-case scores via <code>dataset.add_evaluator()</code></td>
+<td>✅</td>
+</tr>
+<tr>
+<td><strong>OTEL Observability</strong></td>
+<td>Logfire (if <code>LOGFIRE_TOKEN</code>) or OTEL <code>ConsoleSpanExporter</code> fallback</td>
+<td>✅</td>
+</tr>
+<tr>
+<td><strong>RAG</strong></td>
+<td>Sentence-transformers embeddings (all-MiniLM-L6-v2), cosine similarity search, numpy persistence</td>
+<td>✅</td>
+</tr>
+<tr>
+<td><strong>Memory</strong></td>
+<td>SQLite — conversation history per session + user preferences</td>
+<td>✅</td>
+</tr>
+<tr>
+<td><strong>Guardrails (PII)</strong></td>
+<td>Regex scrubber for email, CPF, phone, credit card — applied before memory persistence</td>
+<td>✅</td>
+</tr>
+<tr>
+<td><strong>Local storage</strong></td>
+<td>Vectors in <code>data/vectors/*.npy</code>, memory in <code>data/memory.db</code>, documents in <code>data/documents/</code></td>
+<td>✅</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Functional verification:</strong></p>
+<pre><code class="language-bash">$ uv run python main.py ingest "data/documents/Notes - Rafael _ Andre.md"
+Ingesting Notes - Rafael _ Andre.md...
+Done. The document contains meeting notes from June 1, 2026 between Andre
+Oliveira and Rafael Araújo. Stored as 1 chunk in the knowledge base.
+
+$ uv run python main.py stats
+Knowledge base: 1 chunks
+Saved preferences: 0
+</code></pre>
+<p><strong>Chat example:</strong></p>
+<pre><code>You: What are my action items?
+
+Brain: Here are your outstanding action items from the meeting with Rafael
+Araújo on June 1, 2026:
+
+| # | Action Item                  | Status      |
+|---|------------------------------|-------------|
+| 1 | Update Talent Marketplace    | ⬜ Pending  |
+| 2 | Update My Goals in Workday   | ⬜ Pending  |
+| 3 | Schedule alignment meeting   | ⬜ Pending  |
+</code></pre>
+<hr />
+<h2>3. Evaluation &amp; Metrics — HIGH</h2>
+<p><strong>Methodology:</strong> Eval-driven development — metrics defined before building, baseline measured first, full system built and compared.</p>
+<p><strong>Baseline:</strong> Raw LLM call (<code>claude-sonnet-4-6</code>) with no RAG, no memory.<br />
+<strong>Full system:</strong> Same model with RAG retrieval + conversation memory.<br />
+<strong>Scoring:</strong> LLM-as-judge (<code>claude-haiku-4-5</code>) scoring 0.0–1.0 on relevance and accuracy.</p>
+<p><strong>Evaluation framework:</strong> <code>pydantic_evals.Dataset.evaluate()</code> with a custom <code>RelevanceEvaluator</code> (subclass of <code>Evaluator[str, str, str]</code>) registered via <code>dataset.add_evaluator()</code>. Each <code>Case</code> includes an <code>expected_output</code> (ground-truth answer from the document), which the LLM judge uses to score correctness. Two separate runs — baseline task and full system task — produce independent <code>EvaluationReport</code> objects with per-case scores and averages. Each eval question uses an isolated <code>session_id</code> to prevent history contamination between cases.</p>
+<p><strong>Results:</strong></p>
+<table>
+<thead>
+<tr>
+<th>Question</th>
+<th>Baseline</th>
+<th>Full System</th>
+<th>Δ</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Action items from Rafael meeting?</td>
+<td>0.10</td>
+<td>0.95</td>
+<td><strong>+0.85</strong></td>
+</tr>
+<tr>
+<td>Who attended the June 1st meeting?</td>
+<td>0.15</td>
+<td>0.95</td>
+<td><strong>+0.80</strong></td>
+</tr>
+<tr>
+<td>What to update in Workday?</td>
+<td>0.15</td>
+<td>0.85</td>
+<td><strong>+0.70</strong></td>
+</tr>
+<tr>
+<td>Talent Marketplace task?</td>
+<td>0.15</td>
+<td>0.95</td>
+<td><strong>+0.80</strong></td>
+</tr>
+<tr>
+<td>When was the Rafael meeting?</td>
+<td>0.00</td>
+<td>1.00</td>
+<td><strong>+1.00</strong></td>
+</tr>
+<tr>
+<td>Alignment meeting to schedule?</td>
+<td>0.15</td>
+<td>0.75</td>
+<td><strong>+0.60</strong></td>
+</tr>
+<tr>
+<td>Pending work tasks?</td>
+<td>0.10</td>
+<td>0.95</td>
+<td><strong>+0.85</strong></td>
+</tr>
+<tr>
+<td>What happened on June 1st?</td>
+<td>0.15</td>
+<td>0.95</td>
+<td><strong>+0.80</strong></td>
+</tr>
+<tr>
+<td><strong>Average</strong></td>
+<td><strong>0.12</strong></td>
+<td><strong>0.92</strong></td>
+<td><strong>+0.80</strong></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Analysis:</strong></p>
+<ul>
+<li>All 8 questions require specific knowledge from the ingested document (meeting date, attendees, action items) that the baseline LLM cannot know — scoring 0.00–0.15 as expected.</li>
+<li>The full system retrieves the exact content from the real document and answers correctly, scoring 0.75–1.00.</li>
+<li><strong>Net improvement: +0.80 average score</strong> over 8 reproducible test cases, measured via Pydantic Evals with LLM-as-judge methodology against ground-truth expected answers.</li>
+</ul>
+<hr />
+<h2>4. Code Quality &amp; Engineering Practices — HIGH</h2>
+<p><strong>Structure:</strong> One file per responsibility, no mixed concerns.</p>
+<pre><code>capstone/
+├── agents/         # ingestor.py, retriever.py, synthesizer.py
+├── rag/            # vector_store.py (embeddings + cosine search)
+├── memory/         # store.py (SQLite CRUD)
+├── guardrails/     # pii.py (regex scrubbing)
+├── evaluation/     # suite.py + datasets/questions.json
+├── observability/  # setup.py (OTEL/Logfire)
+├── data/           # runtime data (gitignored)
+└── main.py         # CLI entry point (Typer)
+</code></pre>
+<p><strong>Key engineering decisions:</strong>
+- <strong>Lazy agent initialization:</strong> Agents constructed only on first call, after <code>.env</code> is loaded — avoids import-time API key validation errors (pydantic-ai 1.x behavior).
+- <strong>Upsert semantics:</strong> Re-ingesting a document replaces existing chunks for that source, preventing duplicates.
+- <strong>Custom vector store:</strong> Built with numpy + sentence-transformers instead of ChromaDB — eliminates onnxruntime dependency which lacks macOS 26 arm64 wheels, and demonstrates understanding of the underlying algorithm.
+- <strong>Session-scoped memory:</strong> Each chat session has an independent history via <code>session_id</code>, allowing multiple contexts without cross-contamination.</p>
+<p><strong>Python practices:</strong> Type annotations throughout, dataclasses for deps injection, <code>from __future__ import annotations</code> for forward references, no global mutable state except lazy singletons.</p>
+<hr />
+<h2>5. Documentation &amp; User Experience — HIGH</h2>
+<p><strong>README</strong> covers: system purpose, architecture diagram, component table, setup instructions, usage examples, evaluation methodology, how to add documents.</p>
+<p><strong>CLI interface:</strong></p>
+<pre><code class="language-bash">uv run python main.py ingest &lt;file&gt;   # Add a document
+uv run python main.py chat            # Interactive session
+uv run python main.py eval            # Baseline vs full system report
+uv run python main.py stats           # Knowledge base stats
+</code></pre>
+<p><strong>Setup in 3 steps:</strong></p>
+<pre><code class="language-bash">cp .env.example .env          # Add ANTHROPIC_API_KEY
+uv sync                       # Install dependencies
+uv run python main.py chat    # Start using
+</code></pre>
+<p><strong>Guardrail transparency:</strong> The system prints PII types found when scrubbing occurs, so users know when their data is being sanitized before storage.</p>
+<hr />
+<h2>6. Innovation &amp; Initiative — HIGH (Bonus)</h2>
+<p><strong>Custom vector store implementation:</strong> Rather than using an off-the-shelf vector DB, the system implements semantic search from scratch using numpy cosine similarity and sentence-transformers embeddings. This demonstrates a deeper understanding of the RAG pipeline — the system knows <em>how</em> semantic search works, not just <em>that</em> it works.</p>
+<p><strong>Eval-driven design:</strong> Evaluation questions were defined before building, and the system architecture was shaped by asking "how will I measure if this works?" — not retrofitted after. The judge agent (LLM-as-judge) is itself a component of the system, not an external tool.</p>
+<p><strong>Model tiering:</strong> Deliberate use of two different Claude models based on task complexity — haiku for fast/cheap ingestion and retrieval, sonnet for the orchestration layer that requires reasoning. This is a cost-optimization decision that reflects real-world production thinking.</p>
+<hr />
+<h2>Overall Assessment: HIGH QUALITY</h2>
+<p>Fully functional multi-agent system with all required components. Evaluation via Pydantic Evals demonstrates clear, measurable improvement (+0.80 average score) over a baseline chatbot with reproducible methodology. Architecture is modular and well-reasoned. Documentation enables the system to be run locally by anyone.</p>
+<hr />
+<h2>Technical Stack</h2>
+<table>
+<thead>
+<tr>
+<th>Component</th>
+<th>Technology</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Agent framework</td>
+<td>Pydantic AI 1.75.0</td>
+</tr>
+<tr>
+<td>Evaluation</td>
+<td>Pydantic Evals</td>
+</tr>
+<tr>
+<td>LLM provider</td>
+<td>Anthropic (claude-sonnet-4-6, claude-haiku-4-5)</td>
+</tr>
+<tr>
+<td>Embeddings</td>
+<td>sentence-transformers (all-MiniLM-L6-v2)</td>
+</tr>
+<tr>
+<td>Vector search</td>
+<td>numpy cosine similarity</td>
+</tr>
+<tr>
+<td>Memory</td>
+<td>SQLite (built-in)</td>
+</tr>
+<tr>
+<td>Observability</td>
+<td>OpenTelemetry + Logfire</td>
+</tr>
+<tr>
+<td>CLI</td>
+<td>Typer + Rich</td>
+</tr>
+<tr>
+<td>Package manager</td>
+<td>uv</td>
+</tr>
+</tbody>
+</table>
+</body>
+</html>

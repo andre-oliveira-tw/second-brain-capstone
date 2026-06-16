@@ -1,0 +1,50 @@
+[
+  {
+    "id": "q0",
+    "question": "What was decided about the API versioning strategy?",
+    "category": "retrieval",
+    "expected_source": "meeting_notes_q1"
+  },
+  {
+    "id": "q1",
+    "question": "What is the planned production launch date?",
+    "category": "retrieval",
+    "expected_source": "meeting_notes_q1"
+  },
+  {
+    "id": "q2",
+    "question": "Why was ChromaDB chosen for vector storage?",
+    "category": "retrieval",
+    "expected_source": "architecture_decisions"
+  },
+  {
+    "id": "q3",
+    "question": "What are the action items from the Q1 planning meeting?",
+    "category": "retrieval",
+    "expected_source": "meeting_notes_q1"
+  },
+  {
+    "id": "q4",
+    "question": "What tech stack changes were made this quarter?",
+    "category": "retrieval",
+    "expected_source": "meeting_notes_q1"
+  },
+  {
+    "id": "q5",
+    "question": "What is the rationale for using multiple specialized agents?",
+    "category": "retrieval",
+    "expected_source": "architecture_decisions"
+  },
+  {
+    "id": "q6",
+    "question": "What database is used for conversation memory and why?",
+    "category": "retrieval",
+    "expected_source": "architecture_decisions"
+  },
+  {
+    "id": "q7",
+    "question": "What is the MVP delivery date?",
+    "category": "retrieval",
+    "expected_source": "meeting_notes_q1"
+  }
+]

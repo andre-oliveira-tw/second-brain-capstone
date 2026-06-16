@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Assessment: Second Brain</title>
+<style>
+  body{font-family:system-ui,sans-serif;max-width:860px;margin:2rem auto;padding:0 1rem;color:#1f2328;line-height:1.6}
+  h1{border-bottom:2px solid #d0d7de;padding-bottom:.5rem}
+  h2{margin-top:2rem;border-bottom:1px solid #d0d7de;padding-bottom:.25rem}
+  h3{margin-top:1.5rem}
+  .meta{display:flex;gap:2rem;flex-wrap:wrap;margin:.75rem 0 1.5rem}
+  .meta span{font-size:.9rem;color:#57606a}
+  ul{padding-left:1.4em}
+  li{margin:.25rem 0}
+  .category-block{border:1px solid #d0d7de;border-radius:.5rem;padding:1rem 1.25rem;margin:.75rem 0}
+  cite{font-style:normal;font-family:monospace;font-size:.85rem;color:#0969da}
+  code{font-family:monospace;font-size:.87rem;background:#f6f8fa;padding:1px 4px;border-radius:3px;border:1px solid #d0d7de}
+  .summary-box{background:#f6f8fa;border:1px solid #d0d7de;border-radius:.5rem;padding:1rem 1.25rem;margin:1rem 0}
+  footer{margin-top:3rem;font-size:.8rem;color:#57606a;border-top:1px solid #d0d7de;padding-top:.75rem}
+</style>
+</head>
+<body>
+<h1>Assessment: Second Brain</h1>
+<div class="meta">
+  <span><strong>Mode:</strong> capstone</span>
+  <span><strong>Date:</strong> 2026-06-16</span>
+</div>
+
+<h2>Summary</h2>
+<div class="summary-box">
+<p>A well-built multi-agent second brain with all required components correctly implemented and working. Pydantic AI is used throughout as the sole agent framework (no LangChain or LlamaIndex present). Four specialized agents (Synthesizer, Retriever, Memory, Ingestor) communicate via structured Pydantic models (<code>RetrievalResult</code>, <code>MemoryContext</code>). Pydantic Evals is actively and properly used with <code>Dataset.evaluate()</code>, and the evaluation demonstrates a strong +0.80 improvement over baseline. All six rubric categories score at High.</p>
+</div>
+
+<h2>Top Strengths</h2>
+<ul>
+  <li><strong>Structured inter-agent communication</strong>: the Retriever returns <code>RetrievalResult(query, chunks: list[RetrievedChunk], summary)</code> (<cite>agents/retriever.py:9–17</cite>) and the Memory Agent returns <code>MemoryContext(history_summary, preferences, key_topics)</code> (<cite>agents/memory_agent.py:17–21</cite>) — the Synthesizer receives typed Pydantic objects, enabling explicit and inspectable data flow.</li>
+  <li><strong>Pydantic Evals correctly used</strong> (<cite>evaluation/suite.py:58–63</cite>): custom <code>RelevanceEvaluator</code> subclasses <code>Evaluator[str, str, str]</code>, calls <code>dataset.evaluate()</code> with ground-truth <code>expected_output</code> per case, and produces two independent <code>EvaluationReport</code> objects with a clearly measured +0.80 improvement.</li>
+  <li><strong>Custom numpy vector store</strong> (<cite>rag/vector_store.py:54–100</cite>): implemented from scratch with cosine similarity instead of relying on ChromaDB, demonstrating deep understanding of the RAG pipeline.</li>
+</ul>
+
+<h2>Top Areas for Improvement</h2>
+<ul>
+  <li>Eval questions are tightly coupled to a single document; adding a second real document and cross-document questions would strengthen coverage and test retrieval selection.</li>
+  <li>An MCP server exposing knowledge base search as an MCP tool would extend the system beyond CLI-only use and qualify for the "MCP servers" innovation signal in the rubric.</li>
+</ul>
+
+<h2>Category Detail</h2>
+
+<div class="category-block">
+  <h3>1. System Architecture &amp; Design</h3>
+  <p><strong>Feedback:</strong> The project has four specialized agents with clearly distinct roles: <code>IngestorAgent</code> (<cite>agents/ingestor.py:21</cite>) reads and chunks documents into the vector store; <code>RetrieverAgent</code> (<cite>agents/retriever.py:15</cite>) performs semantic search and returns a typed <code>RetrievalResult(query, chunks: list[RetrievedChunk], summary)</code> (<cite>agents/retriever.py:9–17</cite>); <code>MemoryAgent</code> (<cite>agents/memory_agent.py:35</cite>) summarizes history and preferences into a typed <code>MemoryContext(history_summary, preferences, key_topics)</code> (<cite>agents/memory_agent.py:17–21</cite>); and <code>SynthesizerAgent</code> (<cite>agents/synthesizer.py:23</cite>) orchestrates all three. Each agent lives in its own module, uses the correct model tier (haiku for cheap/fast tasks, sonnet for orchestration), and follows the lazy-init pattern. Inter-agent communication uses structured Pydantic models — the Synthesizer's tools receive typed objects, enabling explicit, inspectable data flow.</p>
+  <p><strong>Areas for improvement:</strong></p>
+  <ul>
+    <li>The eval judge (<cite>suite.py:32</cite>) and baseline (<cite>suite.py:74</cite>) are also <code>Agent</code> instances — extracting the judge into a named <code>JudgeAgent</code> module would make the full agent inventory immediately visible.</li>
+    <li>Consider adding OTEL spans around the inter-agent delegation calls to make the Synthesizer → Retriever/Memory chain visible in traces.</li>
+  </ul>
+</div>
+
+<div class="category-block">
+  <h3>2. Implementation &amp; Functionality</h3>
+  <p><strong>Feedback:</strong> All required components are implemented and working. <strong>RAG</strong>: sentence-transformers <code>all-MiniLM-L6-v2</code> embeddings with numpy cosine similarity search (<cite>rag/vector_store.py:54–100</cite>); upsert semantics prevent duplicates on re-ingest (<cite>vector_store.py:73–76</cite>). <strong>Memory</strong>: SQLite at <code>data/memory.db</code> with two tables — <code>exchanges</code> for session-scoped conversation history and <code>preferences</code> for key-value user preferences (<cite>memory/store.py:19–33</cite>). <strong>Guardrails</strong>: regex PII scrubbing for email, Brazilian phone, CPF, and credit card applied before every memory write (<cite>guardrails/pii.py:4–32</cite>, <cite>synthesizer.py:80</cite>). <strong>OTEL</strong>: Logfire with <code>instrument_pydantic_ai()</code> when <code>LOGFIRE_TOKEN</code> is set, falling back to <code>ConsoleSpanExporter</code> (<cite>observability/setup.py:8–16</cite>). <strong>Local storage</strong>: vectors persisted as <code>.npy</code> + JSON in <code>data/vectors/</code>, memory in SQLite. Measurable improvement: +0.80 average score baseline → full system.</p>
+  <p><strong>Areas for improvement:</strong></p>
+  <ul>
+    <li>The <code>get_history</code> function in <cite>memory/store.py:47</cite> opens a connection outside a context manager and closes it manually — refactor to use <code>with _connect() as conn:</code> for consistency and to avoid potential connection leaks on exceptions.</li>
+    <li>Consider adding a user-facing PII warning when the guardrail fires (currently scrubbing is silent in chat mode).</li>
+  </ul>
+</div>
+
+<div class="category-block">
+  <h3>3. Evaluation &amp; Metrics</h3>
+  <p><strong>Feedback:</strong> Pydantic Evals is present and actively used. <cite>evaluation/suite.py:16–17</cite> imports <code>Case</code>, <code>Dataset</code>, <code>Evaluator</code>, <code>EvaluatorContext</code>, and <code>EvaluationReason</code> from <code>pydantic_evals</code>. A custom <code>RelevanceEvaluator</code> subclasses <code>Evaluator[str, str, str]</code> (<cite>suite.py:58</cite>) and calls <code>Dataset.evaluate()</code> twice — once for the baseline task and once for the full system (<cite>suite.py:164–173</cite>). Each of the 8 cases carries an <code>expected_output</code> ground-truth string (<cite>suite.py:126</cite>), and the LLM judge scores correctness against it using structured output (<code>_Score</code> Pydantic model, <cite>suite.py:24–26</cite>). Each eval question uses a content-hashed session ID (<cite>suite.py:159</cite>) to prevent history contamination between cases. Results: baseline avg 0.12, full system avg 0.92, delta <strong>+0.80</strong>.</p>
+  <p><strong>Areas for improvement:</strong></p>
+  <ul>
+    <li>The eval questions are tightly coupled to a single document. Adding a second real document and questions that span across documents would test retrieval selection behavior and improve coverage.</li>
+    <li>Consider saving eval results to a file (e.g. <code>data/eval_results.json</code>) so results are trackable across runs without re-running the LLM calls.</li>
+  </ul>
+</div>
+
+<div class="category-block">
+  <h3>4. Code Quality &amp; Engineering Practices</h3>
+  <p><strong>Feedback:</strong> Structure is clean: one file per responsibility, no mixed concerns, each module directory has an <code>__init__.py</code>. Type annotations are used throughout (<code>from __future__ import annotations</code> at the top of each agent file). Dataclasses are used for deps injection (<code>SynthesizerDeps</code> at <cite>synthesizer.py:13</cite>), search results (<code>SearchResult</code> at <cite>vector_store.py:61</cite>), and PII output (<code>PIIResult</code> at <cite>guardrails/pii.py:20</cite>). The lazy singleton pattern is applied consistently across all three agents. No LangChain, LlamaIndex, or other wrong frameworks present. The <code>pyproject.toml</code> uses <code>[dependency-groups]</code> correctly. Naming conventions are clear and consistent throughout.</p>
+  <p><strong>Areas for improvement:</strong></p>
+  <ul>
+    <li><cite>memory/store.py:47–55</cite> (<code>get_history</code>) opens a connection with <code>conn = _connect()</code> and calls <code>conn.close()</code> manually while other functions use <code>with _connect() as conn:</code> — inconsistency that could leak connections on exception.</li>
+    <li>The <code>evaluation/suite.py</code> imports <code>hashlib</code> inside the <code>run_evaluation</code> function (<cite>suite.py:150</cite>) — minor, but could move to top-level imports for consistency.</li>
+  </ul>
+</div>
+
+<div class="category-block">
+  <h3>5. Documentation &amp; User Experience</h3>
+  <p><strong>Feedback:</strong> The README has: system purpose, ASCII architecture diagram, component table with file paths, 5-step setup, usage examples for all 4 CLI commands, a Demo section with actual terminal output for <code>ingest</code>, <code>chat</code>, <code>eval</code>, and <code>stats</code>, and an explanation of the evaluation methodology including the +0.80 result. The CLI uses Typer + Rich with colored output, session ID display, and an empty-knowledge-base tip. Setup requires only 3 commands: <code>cp .env.example .env</code>, <code>uv sync</code>, <code>uv run python main.py chat</code>.</p>
+  <p><strong>Areas for improvement:</strong></p>
+  <ul>
+    <li>The README architecture diagram shows only <code>search_knowledge</code> as a Synthesizer tool, but the agent now has 4 tools (<code>search_knowledge</code>, <code>get_conversation_history</code>, <code>get_user_preferences</code>, <code>save_user_preference</code>) — update the diagram to reflect the current implementation.</li>
+    <li>Verify that <code>.env.example</code> exists in the repo; the README references it in setup but it may not be committed.</li>
+  </ul>
+</div>
+
+<div class="category-block">
+  <h3>6. Innovation &amp; Initiative</h3>
+  <p><strong>Feedback:</strong> Two clear beyond-requirements decisions. First, the custom numpy vector store (<cite>rag/vector_store.py</cite>) was built from scratch instead of using ChromaDB — this eliminated a hard macOS 26 arm64 dependency and shows implementation-level understanding of cosine similarity. Second, the eval methodology uses <code>expected_output</code> ground-truth per case (<cite>suite.py:126</cite>) and an LLM judge with structured output type (<code>output_type=_Score</code>, <cite>suite.py:34</cite>) — more rigorous than a bare relevance score. The user preferences system (automatic preference learning via <code>save_user_preference</code>, <cite>synthesizer.py:64–68</cite>) is also a meaningful addition beyond the minimum memory requirement.</p>
+  <p><strong>Areas for improvement:</strong></p>
+  <ul>
+    <li>An MCP server exposing knowledge base search as an MCP tool would extend the system beyond CLI-only use and qualify for the "MCP servers" innovation signal in the rubric.</li>
+    <li>The eval judge is functionally an agent but instantiated as an internal helper — making it an explicit named agent (<code>JudgeAgent</code>) would make the system's agent count and architecture more visible.</li>
+  </ul>
+</div>
+
+<footer>Generated by capstone-assessor skill — 2026-06-16</footer>
+</body>
+</html>
